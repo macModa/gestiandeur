@@ -1,0 +1,27 @@
+# Django and ASGI
+Django>=4.2,<5.0
+daphne>=4.0.0
+
+# Channels for WebSocket support
+channels>=4.0.0
+channels-redis>=4.1.0
+
+# MQTT support
+mqttasgi>=1.1.0
+
+# Firebase integration
+pyrebase4>=4.7.1
+firebase-admin>=6.2.0
+
+# Redis
+redis>=5.0.0
+
+# Python dependencies
+asgiref>=3.7.0
+msgpack>=1.0.0
+
+# Optional: For better async support
+aioredis>=2.0.1
+
+# Optional: For API development
+# djangorestframework>=3.14.0

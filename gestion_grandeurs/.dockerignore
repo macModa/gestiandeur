@@ -1,0 +1,50 @@
+# Python
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# Django
+*.log
+db.sqlite3
+db.sqlite3-journal
+/staticfiles
+/mediafiles
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Git
+.git
+.gitignore
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Environment
+.env
+.env.local
+
+# Documentation
+*.md
+ARCHITECTURE.txt
+PROJECT_SUMMARY.md
+QUICKSTART.md
+
+# Firebase credentials (add via volume or secrets)
+persistence/firebase-credentials.json
+
+# OS
+.DS_Store
+Thumbs.db

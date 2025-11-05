@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Sensor Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .status {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 10px;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-indicator.connected {
+            background-color: #10b981;
+        }
+        
+        .status-indicator.disconnected {
+            background-color: #ef4444;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .card h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.5em;
+        }
+        
+        .sensor-value {
+            font-size: 3em;
+            font-weight: bold;
+            color: #764ba2;
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .sensor-label {
+            text-align: center;
+            color: #6b7280;
+            font-size: 0.9em;
+        }
+        
+        #logArea {
+            width: 100%;
+            min-height: 300px;
+            padding: 15px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            background-color: #f9fafb;
+            color: #1f2937;
+            resize: vertical;
+        }
+        
+        .timestamp {
+            color: #6b7280;
+            font-size: 0.85em;
+            margin-bottom: 5px;
+        }
+        
+        .log-entry {
+            padding: 8px;
+            margin-bottom: 5px;
+            border-left: 3px solid #667eea;
+            background-color: #f3f4f6;
+            border-radius: 4px;
+        }
+        
+        .log-container {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌡️ IoT Sensor Dashboard</h1>
+        
+        <div class="status">
+            <span class="status-indicator disconnected" id="statusIndicator"></span>
+            <span id="statusText">Connecting to WebSocket...</span>
+        </div>
+        
+        <div class="dashboard-grid">
+            <div class="card">
+                <h2>Current Temperature</h2>
+                <div class="sensor-value" id="currentTemp">--</div>
+                <div class="sensor-label">°C</div>
+            </div>
+            
+            <div class="card">
+                <h2>Department</h2>
+                <div class="sensor-value" style="font-size: 2em;" id="department">--</div>
+                <div class="sensor-label">Location</div>
+            </div>
+            
+            <div class="card">
+                <h2>Last Update</h2>
+                <div class="sensor-value" style="font-size: 1.5em;" id="lastUpdate">--</div>
+                <div class="sensor-label">Timestamp</div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>📋 Real-time Log</h2>
+            <div class="log-container" id="logContainer">
+                <!-- Logs will appear here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let reconnectInterval = 3000;
+        let reconnectTimer;
+        
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const logContainer = document.getElementById('logContainer');
+        const currentTemp = document.getElementById('currentTemp');
+        const department = document.getElementById('department');
+        const lastUpdate = document.getElementById('lastUpdate');
+        
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/sensor/temperature`;
+            
+            addLog('Connecting to WebSocket...', 'info');
+            
+            socket = new WebSocket(wsUrl);
+            
+            socket.onopen = function(e) {
+                addLog('✓ Connected to sensor stream', 'success');
+                statusIndicator.className = 'status-indicator connected';
+                statusText.textContent = 'Connected to sensor stream';
+                
+                if (reconnectTimer) {
+                    clearTimeout(reconnectTimer);
+                    reconnectTimer = null;
+                }
+            };
+            
+            socket.onmessage = function(event) {
+                try {
+                    const message = JSON.parse(event.data);
+                    console.log('Received:', message);
+                    
+                    if (message.type === 'sensor_data') {
+                        handleSensorData(message);
+                    } else if (message.type === 'connection') {
+                        addLog(message.message, 'info');
+                    }
+                } catch (error) {
+                    console.error('Error parsing message:', error);
+                    addLog('Error parsing sensor data', 'error');
+                }
+            };
+            
+            socket.onclose = function(event) {
+                addLog('✗ Disconnected from sensor stream', 'error');
+                statusIndicator.className = 'status-indicator disconnected';
+                statusText.textContent = 'Disconnected - Reconnecting...';
+                
+                // Attempt to reconnect
+                reconnectTimer = setTimeout(connectWebSocket, reconnectInterval);
+            };
+            
+            socket.onerror = function(error) {
+                addLog('WebSocket error occurred', 'error');
+                console.error('WebSocket error:', error);
+            };
+        }
+        
+        function handleSensorData(message) {
+            try {
+                const data = JSON.parse(message.data);
+                
+                // Update dashboard values
+                if (data.val !== undefined) {
+                    currentTemp.textContent = data.val;
+                }
+                
+                if (data.dep !== undefined) {
+                    department.textContent = data.dep;
+                }
+                
+                // Update timestamp
+                const now = new Date();
+                lastUpdate.textContent = now.toLocaleTimeString();
+                
+                // Add to log
+                addLog(`Temperature: ${data.val}°C | Department: ${data.dep}`, 'data');
+                
+            } catch (error) {
+                console.error('Error handling sensor data:', error);
+                addLog('Error processing sensor data', 'error');
+            }
+        }
+        
+        function addLog(message, type = 'info') {
+            const logEntry = document.createElement('div');
+            logEntry.className = 'log-entry';
+            
+            const timestamp = document.createElement('div');
+            timestamp.className = 'timestamp';
+            timestamp.textContent = new Date().toLocaleString();
+            
+            const content = document.createElement('div');
+            content.textContent = message;
+            
+            logEntry.appendChild(timestamp);
+            logEntry.appendChild(content);
+            
+            logContainer.insertBefore(logEntry, logContainer.firstChild);
+            
+            // Keep only last 50 entries
+            while (logContainer.children.length > 50) {
+                logContainer.removeChild(logContainer.lastChild);
+            }
+        }
+        
+        // Connect on page load
+        connectWebSocket();
+        
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (socket) {
+                socket.close();
+            }
+        });
+    </script>
+</body>
+</html>

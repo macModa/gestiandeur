@@ -1,0 +1,239 @@
+================================================================================
+                    IoT SENSOR MANAGEMENT SYSTEM
+                         ARCHITECTURE DIAGRAM
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          HARDWARE/IOT LAYER                                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+    │   Sensor 1   │     │   Sensor 2   │     │   Sensor N   │
+    │ (Temp Lab1)  │     │ (Temp Lab2)  │     │ (Temp LabN)  │
+    └──────┬───────┘     └──────┬───────┘     └──────┬───────┘
+           │                    │                     │
+           └────────────────────┴─────────────────────┘
+                                │
+                         MQTT Protocol
+                      (Topic: sensor/temperature)
+                                │
+                                ▼
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        MQTT BROKER (Mosquitto)                              │
+│                         localhost:1883                                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                │
+                                ▼
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      DJANGO ASGI APPLICATION                                │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                     ASGI PROTOCOL ROUTER                            │   │
+│  │                    (gestion_grandeurs/asgi.py)                      │   │
+│  └───┬──────────────────────┬──────────────────────┬──────────────────┘   │
+│      │                      │                      │                       │
+│      ▼                      ▼                      ▼                       │
+│  ┌───────┐          ┌──────────────┐      ┌──────────────┐               │
+│  │ HTTP  │          │     MQTT     │      │  WebSocket   │               │
+│  │Handler│          │   Consumer   │      │   Handler    │               │
+│  └───────┘          └──────┬───────┘      └──────┬───────┘               │
+│                             │                     │                       │
+│  Standard Django            │                     │                       │
+│  Views (website,            │                     │                       │
+│  webapi, admin)             ▼                     │                       │
+│                    ┌───────────────────┐          │                       │
+│                    │ MQTT Consumer     │          │                       │
+│                    │ (mqtt_topics/)    │          │                       │
+│                    │                   │          │                       │
+│                    │ • Subscribe QoS 2 │          │                       │
+│                    │ • Parse payload   │          │                       │
+│                    │ • Forward to      │          │                       │
+│                    │   channel layer   │          │                       │
+│                    └─────────┬─────────┘          │                       │
+│                              │                    │                       │
+│                              ▼                    │                       │
+│                    ┌─────────────────────────────────────────┐            │
+│                    │    REDIS CHANNEL LAYER                  │            │
+│                    │    (127.0.0.1:6379)                     │            │
+│                    │                                         │            │
+│                    │  Group: 'sensor_temperature'            │            │
+│                    │  Type:  'sensor.temperature'            │            │
+│                    │                                         │            │
+│                    │  Broadcasts to all WebSocket consumers  │            │
+│                    └─────────┬───────────────────────────────┘            │
+│                              │                    ▲                       │
+│                              │                    │                       │
+│                              ▼                    │                       │
+│                    ┌───────────────────┐          │                       │
+│                    │ Persistence       │          │                       │
+│                    │ (persistence/)    │    ┌─────┴──────┐               │
+│                    │                   │    │ WebSocket  │               │
+│                    │ • Firebase RT DB  │    │ Consumer   │               │
+│                    │ • Firestore       │    │(dashboard/)│               │
+│                    │ • Timestamp       │    │            │               │
+│                    │ • Async write     │    │ • Accept   │               │
+│                    └─────────┬─────────┘    │ • Join grp │               │
+│                              │              │ • Send     │               │
+│                              ▼              └─────┬──────┘               │
+│                    ┌───────────────────┐          │                       │
+│                    │   Firebase Cloud  │          │                       │
+│                    │                   │          │                       │
+│                    │ • Realtime DB     │          │                       │
+│                    │ • Firestore       │          │                       │
+│                    └───────────────────┘          │                       │
+│                                                   │                       │
+└───────────────────────────────────────────────────┼───────────────────────┘
+                                                    │
+                                             WebSocket (ws://)
+                                                    │
+                                                    ▼
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                            WEB BROWSER                                      │
+│                       http://localhost:8000/dashboard/                      │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                        DASHBOARD UI                                 │   │
+│  │                                                                     │   │
+│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐            │   │
+│  │  │  Current     │  │  Department  │  │  Last Update │            │   │
+│  │  │  Temperature │  │              │  │              │            │   │
+│  │  │     25.5°C   │  │     lab1     │  │   10:35:42   │            │   │
+│  │  └──────────────┘  └──────────────┘  └──────────────┘            │   │
+│  │                                                                     │   │
+│  │  ┌───────────────────────────────────────────────────┐            │   │
+│  │  │           Real-time Log                           │            │   │
+│  │  │                                                   │            │   │
+│  │  │  2024-11-05 17:03:15                             │            │   │
+│  │  │  Temperature: 25.5°C | Department: lab1          │            │   │
+│  │  │                                                   │            │   │
+│  │  │  2024-11-05 17:03:10                             │            │   │
+│  │  │  Temperature: 23.0°C | Department: lab2          │            │   │
+│  │  │                                                   │            │   │
+│  │  └───────────────────────────────────────────────────┘            │   │
+│  │                                                                     │   │
+│  │  JavaScript WebSocket Client:                                      │   │
+│  │  • Auto-connect on load                                            │   │
+│  │  • Parse JSON messages                                             │   │
+│  │  • Update DOM in real-time                                         │   │
+│  │  • Auto-reconnect on disconnect                                    │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                            DATA FLOW SEQUENCE
+================================================================================
+
+1. SENSOR PUBLISHES:
+   mosquitto_pub -h localhost -t sensor/temperature -m '{"val":25.5,"dep":"lab1"}'
+
+2. MOSQUITTO RECEIVES:
+   Topic: sensor/temperature
+   QoS: 2 (Exactly once delivery)
+
+3. MQTT CONSUMER RECEIVES:
+   GrandeurMqttConsumer.receive()
+   • Decodes payload
+   • Logs message
+   • Forwards to channel layer
+
+4. REDIS BROADCASTS:
+   channel_layer.group_send('sensor_temperature', {
+     'type': 'sensor.temperature',
+     'payload': '{"val":25.5,"dep":"lab1"}',
+     'topic': 'sensor/temperature'
+   })
+
+5. WEBSOCKET CONSUMERS RECEIVE:
+   DashboardConsumer.sensor_temperature()
+   • All connected clients receive message
+   • JSON serialization
+
+6. BROWSERS UPDATE:
+   WebSocket.onmessage()
+   • Parse JSON
+   • Update temperature: 25.5
+   • Update department: lab1
+   • Update timestamp
+   • Add log entry
+
+7. PERSISTENCE SAVES:
+   persist_data()
+   • Add timestamp
+   • Save to Firebase Realtime DB
+   • Save to Firestore
+   • Log success
+
+
+================================================================================
+                              COMPONENTS
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  APP             │  PURPOSE                                                 │
+├──────────────────┼──────────────────────────────────────────────────────────┤
+│  mqtt_topics     │  MQTT consumer subscribing to sensor topics             │
+│  dashboard       │  WebSocket consumer + real-time UI                      │
+│  persistence     │  Firebase integration for data storage                  │
+│  grandeurs       │  Business models (Grandeur, Mesure)                     │
+│  website         │  Public landing page                                    │
+│  webapi          │  REST API endpoints                                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                           CONFIGURATION
+================================================================================
+
+REDIS:          127.0.0.1:6379
+MQTT BROKER:    localhost:1883
+DJANGO SERVER:  0.0.0.0:8000
+WEBSOCKET:      ws://localhost:8000/ws/sensor/temperature
+
+MQTT TOPIC:     sensor/temperature
+MQTT QoS:       2 (Exactly once)
+REDIS GROUP:    sensor_temperature
+MESSAGE TYPE:   sensor.temperature
+
+
+================================================================================
+                           TERMINAL COMMANDS
+================================================================================
+
+Terminal 1 - MQTT Consumer:
+  $ cd /home/jesselee/gestion_grandeurs
+  $ source venv/bin/activate
+  $ mqttasgi --host localhost --port 1883 gestion_grandeurs.asgi:application
+
+Terminal 2 - Django Server:
+  $ cd /home/jesselee/gestion_grandeurs
+  $ source venv/bin/activate
+  $ daphne -b 0.0.0.0 -p 8000 gestion_grandeurs.asgi:application
+
+Terminal 3 - Test Publisher:
+  $ mosquitto_pub -h localhost -t sensor/temperature -m '{"val":25,"dep":"lab1"}'
+
+
+================================================================================
+                              SCALABILITY
+================================================================================
+
+Horizontal:
+  • Multiple Daphne instances → Load Balancer
+  • Redis Cluster for channel layer
+  • Separate MQTT consumer service
+  • Managed MQTT broker (AWS IoT, Azure)
+  • Firebase auto-scales
+
+Vertical:
+  • More Redis memory
+  • More Daphne workers
+  • Better MQTT broker hardware
+
+
+================================================================================
+                           END OF DIAGRAM
+================================================================================
